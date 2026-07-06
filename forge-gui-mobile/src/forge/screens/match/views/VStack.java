@@ -36,8 +36,8 @@ import forge.player.AutoYieldStore.TriggerDecision;
 import forge.player.PlayerZoneUpdates;
 import forge.screens.match.MatchController;
 import forge.screens.match.MatchScreen;
-import forge.screens.match.ModernTheme;
 import forge.screens.match.TargetingOverlay;
+import forge.screens.match.arena.ArenaUI;
 import forge.toolbox.FCardPanel;
 import forge.toolbox.FDisplayObject;
 import forge.toolbox.FLabel;
@@ -68,6 +68,23 @@ public class VStack extends FDropDown {
     @Override
     protected boolean autoHide() {
         return false;
+    }
+
+    @Override
+    protected void drawBackground(Graphics g) {
+        if (ArenaUI.enabled()) {
+            g.fillRect(ArenaUI.PANEL, 0, 0, getWidth(), getHeight());
+            return;
+        }
+        super.drawBackground(g);
+    }
+
+    @Override
+    protected void drawOverlay(Graphics g) {
+        super.drawOverlay(g);
+        if (ArenaUI.enabled()) {
+            g.drawRect(Utils.scale(1.5f), ArenaUI.alpha(ArenaUI.ACCENT, 0.7f), 0, 0, getWidth(), getHeight());
+        }
     }
 
     //temporarily reveal zones targeted by active stack instance
@@ -248,20 +265,31 @@ public class VStack extends FDropDown {
     public class StackInstanceDisplay extends FDisplayObject {
         public final StackItemView stackInstance;
         private final Color foreColor, backColor;
+        private final boolean arenaMode;
+        private final boolean optionalChoice;
+        private final boolean resolvesNext;
+        private final float badgeRowHeight;
         private String text;
         private float preferredHeight;
 
         private StackInstanceDisplay(StackItemView stackInstance0, float width) {
             stackInstance = stackInstance0;
             CardView card = stackInstance.getSourceCard();
+            arenaMode = ArenaUI.enabled();
 
             text = stackInstance.getText()
                 .replace("\\r", "\r")
                 .replace("\\n", "\n");
-            if (stackInstance.isOptionalTrigger() &&
-                    stackInstance0.getActivatingPlayer().equals(MatchController.instance.getCurrentPlayer())) {
+            optionalChoice = stackInstance.isOptionalTrigger() &&
+                    stackInstance0.getActivatingPlayer().equals(MatchController.instance.getCurrentPlayer());
+            if (optionalChoice && !arenaMode) {
                 text = "(OPTIONAL) " + text;
             }
+            //in Arena mode the next-to-resolve item and optional triggers get a highly
+            //visible badge row instead of a text prefix
+            StackItemView peek = MatchController.instance.getGameView().peekStack();
+            resolvesNext = arenaMode && stackInstance.equals(peek);
+            badgeRowHeight = arenaMode && (optionalChoice || resolvesNext) ? FONT.getLineHeight() + 2 * PADDING : 0;
 
             // TODO: A hacky workaround is currently used to make the game not leak the color information for Morph cards.
             final boolean isFaceDown = card.isFaceDown();
@@ -272,7 +300,7 @@ public class VStack extends FDropDown {
             width -= CARD_WIDTH; //account for card picture
             width -= 3 * PADDING + 2 * BORDER_THICKNESS; //account for left and right insets and gap between picture and text
             float height = Math.max(CARD_HEIGHT, textRenderer.getWrappedBounds(text, FONT, width).height);
-            height += 2 * (PADDING + BORDER_THICKNESS);
+            height += 2 * (PADDING + BORDER_THICKNESS) + badgeRowHeight;
             preferredHeight = Math.round(height);
         }
 
@@ -363,25 +391,57 @@ public class VStack extends FDropDown {
 
             g.startClip(0, 0, w, getHeight()); //clip based on actual height
 
-            boolean modern = ModernTheme.enabled();
-            if (modern) {
-                g.fillRoundRect(isHovered() ? ModernTheme.accent() : ModernTheme.borderColor(), x, y, w, h, ModernTheme.cornerRadius(h)); //rounded border backing
+            Color textColor = foreColor;
+            if (arenaMode) {
+                float r = ArenaUI.cornerRadius(h);
+                g.fillRoundRect(ArenaUI.PANEL_RAISED, x, y, w, h, r);
+                //card-color identity strip along the left edge
+                float stripW = Utils.scale(4);
+                g.fillRoundRect(backColor, x, y, stripW, h, stripW / 2);
+                if (resolvesNext) {
+                    //the item that resolves next breathes gold
+                    ArenaUI.drawGlowBorder(g, ArenaUI.GOLD, x + 1, y + 1, w - 2, h - 2, r, 0.5f + 0.5f * ArenaUI.pulse());
+                } else if (isHovered()) {
+                    ArenaUI.drawGlowBorder(g, ArenaUI.ACCENT, x + 1, y + 1, w - 2, h - 2, r, 0.8f);
+                } else {
+                    g.drawRoundRect(Utils.scale(1), ArenaUI.HAIRLINE, x, y, w, h, r);
+                }
+                textColor = ArenaUI.TEXT.cpy();
+
+                x += stripW + PADDING;
+                y += PADDING;
+                if (badgeRowHeight > 0) {
+                    //badge row: gold "resolves next" chip and/or amber "optional" chip
+                    float chipH = badgeRowHeight - PADDING;
+                    float chipX = x;
+                    if (resolvesNext) {
+                        String lbl = Forge.getLocalizer().getMessage("lblArenaResolvesNext");
+                        float chipW = FONT.getBounds(lbl).width + 2 * MARGINS;
+                        ArenaUI.drawChip(g, ArenaUI.GOLD, chipX, y, chipW, chipH);
+                        g.drawText(lbl, FONT, ArenaUI.INK, chipX + MARGINS, y, chipW - 2 * MARGINS, chipH, false, com.badlogic.gdx.utils.Align.center, true);
+                        chipX += chipW + PADDING;
+                    }
+                    if (optionalChoice) {
+                        String lbl = Forge.getLocalizer().getMessage("lblArenaOptionalTrigger");
+                        float chipW = FONT.getBounds(lbl).width + 2 * MARGINS;
+                        g.fillRoundRect(ArenaUI.alpha(ArenaUI.GOLD, 0.18f), chipX, y, chipW, chipH, ArenaUI.cornerRadius(chipH));
+                        g.drawRoundRect(Utils.scale(1), ArenaUI.GOLD, chipX, y, chipW, chipH, ArenaUI.cornerRadius(chipH));
+                        g.drawText(lbl, FONT, ArenaUI.hot(ArenaUI.GOLD, 0.3f), chipX + MARGINS, y, chipW - 2 * MARGINS, chipH, false, com.badlogic.gdx.utils.Align.center, true);
+                    }
+                    y += badgeRowHeight;
+                }
             } else {
                 g.fillRect(isHovered() ? Color.GRAY : Color.BLACK, x, y, w, h); //draw rectangle for border
-            }
 
-            x += BORDER_THICKNESS;
-            y += BORDER_THICKNESS;
-            w -= 2 * BORDER_THICKNESS;
-            h -= 2 * BORDER_THICKNESS;
-            if (modern) {
-                g.fillRoundRect(backColor, x, y, w, h, ModernTheme.cornerRadius(h));
-            } else {
+                x += BORDER_THICKNESS;
+                y += BORDER_THICKNESS;
+                w -= 2 * BORDER_THICKNESS;
+                h -= 2 * BORDER_THICKNESS;
                 g.fillRect(backColor, x, y, w, h);
-            }
 
-            x += PADDING;
-            y += PADDING;
+                x += PADDING;
+                y += PADDING;
+            }
             CardRenderer.drawCardWithOverlays(g, sourceCard, x, y, CARD_WIDTH, CARD_HEIGHT, CardStackPosition.Top, true, false, false);
 
             x += CARD_WIDTH + PADDING;
@@ -401,7 +461,7 @@ public class VStack extends FDropDown {
                 newtext = TextUtil.fastReplace(TextUtil.fastReplace(newtext, "- - ", "- "), ". .", ".");
                 newtext = TextUtil.fastReplace(newtext, "CARDNAME", name);
                 textRenderer.drawText(g, name + " " + (name.length() > 1 ? cId : "") + optionalCostString + "\n" + (newtext.length() > 1 ? newtext : ""),
-                        FONT, foreColor, x, y, w, h, y, h, true, Align.left, true);
+                        FONT, textColor, x, y, w, h, y, h, true, Align.left, true);
 
             } else {
                 String modifier = (text.substring(0, index).length() > 0) ? "CARDNAME" : "";
@@ -410,7 +470,7 @@ public class VStack extends FDropDown {
                 newtext = TextUtil.fastReplace(trimSecond, " "+cId, name);
 
                 if(newtext.equals("\n"+name))
-                    textRenderer.drawText(g, name + " " + cId + optionalCostString, FONT, foreColor, x, y, w, h, y, h, true, Align.left, true);
+                    textRenderer.drawText(g, name + " " + cId + optionalCostString, FONT, textColor, x, y, w, h, y, h, true, Align.left, true);
                 else {
                     newtext = TextUtil.fastReplace(newtext, "  ", " ");
                     newtext = TextUtil.fastReplace(TextUtil.fastReplace(newtext,name+" -","-"), "\n ", "\n");
@@ -419,7 +479,7 @@ public class VStack extends FDropDown {
                     newtext = TextUtil.fastReplace(TextUtil.fastReplace(newtext, "- - ", "- "), ". .", ".");
                     newtext = TextUtil.fastReplace(newtext, "CARDNAME", name);
                     newtext = TextUtil.fastReplace(newtext, name+name, name);
-                    textRenderer.drawText(g, name+" "+cId + optionalCostString +newtext, FONT, foreColor, x, y, w, h, y, h, true, Align.left, true);
+                    textRenderer.drawText(g, name+" "+cId + optionalCostString +newtext, FONT, textColor, x, y, w, h, y, h, true, Align.left, true);
                 }
             }
 

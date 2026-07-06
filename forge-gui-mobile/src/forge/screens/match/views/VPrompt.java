@@ -13,7 +13,7 @@ import forge.assets.TextRenderer;
 import forge.card.CardZoom;
 import forge.game.card.CardView;
 import forge.menu.FMagnifyView;
-import forge.screens.match.ModernTheme;
+import forge.screens.match.arena.ArenaUI;
 import forge.toolbox.FButton;
 import forge.toolbox.FButton.Corner;
 import forge.toolbox.FContainer;
@@ -57,8 +57,8 @@ public class VPrompt extends FContainer {
         btnCancel.setSize(BTN_WIDTH, HEIGHT);
         btnOk.setCorner(Corner.BottomLeft);
         btnCancel.setCorner(Corner.BottomRight);
-        btnOk.setModernStyle(true);
-        btnCancel.setModernStyle(true);
+        btnOk.setArenaStyle(ArenaUI.ButtonKind.PRIMARY);
+        btnCancel.setArenaStyle(ArenaUI.ButtonKind.SECONDARY);
         btnOk.setEnabled(false); //disable buttons until first input queued
         btnCancel.setEnabled(false);
     }
@@ -104,8 +104,16 @@ public class VPrompt extends FContainer {
 
     @Override
     protected void drawBackground(Graphics g) {
-        if (ModernTheme.enabled()) {
-            ModernTheme.drawSoftPanel(g, 0, 0, getWidth(), getHeight());
+        if (ArenaUI.enabled()) {
+            float w = getWidth();
+            float h = getHeight();
+            ArenaUI.drawPanel(g, 0, 0, w, h);
+            if (btnOk.isEnabled() || btnCancel.isEnabled()) {
+                //breathe while the game waits on the player's decision
+                float inset = Utils.scale(2);
+                ArenaUI.drawGlowBorder(g, ArenaUI.ACCENT, inset, inset, w - 2 * inset, h - 2 * inset,
+                        ArenaUI.cornerRadius(h), 0.35f + 0.45f * ArenaUI.pulse());
+            }
         } else {
             g.fillRect(getBackColor(), 0, 0, getWidth(), getHeight());
         }
@@ -149,7 +157,11 @@ public class VPrompt extends FContainer {
                 float y = PADDING;
                 float w = getWidth() - 2 * PADDING;
                 float h = getHeight() - 2 * PADDING;
-                renderer.drawText(g, message, FONT, getForeColor(), x, y, w, h, y, h, true, Align.center, true);
+                if (ArenaUI.enabled()) {
+                    renderer.drawText(g, message, FONT, ArenaUI.TEXT, x, y, w, h, y, h, true, Align.center, true);
+                } else {
+                    renderer.drawText(g, message, FONT, getForeColor(), x, y, w, h, y, h, true, Align.center, true);
+                }
             }
         }
     }

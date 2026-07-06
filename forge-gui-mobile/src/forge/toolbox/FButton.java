@@ -15,7 +15,7 @@ import forge.assets.FSkinImage;
 import forge.gui.UiCommand;
 import forge.gui.interfaces.IButton;
 import forge.localinstance.skin.FSkinProp;
-import forge.screens.match.ModernTheme;
+import forge.screens.match.arena.ArenaUI;
 import forge.toolbox.FEvent.FEventHandler;
 import forge.toolbox.FEvent.FEventType;
 import forge.util.TextBounds;
@@ -35,7 +35,7 @@ public class FButton extends FDisplayObject implements IButton {
     private FSkinColor foreColor = getDefaultForeColor();
     private boolean toggled = false;
     private boolean pressed = false;
-    private boolean modernStyle = false;
+    private ArenaUI.ButtonKind arenaKind = null;
     private FEventHandler command;
 
     public enum Corner {
@@ -189,10 +189,10 @@ public class FButton extends FDisplayObject implements IButton {
         corner = corner0;
     }
 
-    /** Opt this button into the modern (rounded gradient) look when the Modern Battle Theme is on.
+    /** Opt this button into the Arena battle screen look (neon pill) when Arena mode is on.
      * Used by battle-screen buttons only, so shared widgets elsewhere keep the classic look. */
-    public void setModernStyle(boolean modernStyle0) {
-        modernStyle = modernStyle0;
+    public void setArenaStyle(ArenaUI.ButtonKind kind) {
+        arenaKind = kind;
     }
 
     public void setCommand(FEventHandler command0) {
@@ -273,15 +273,14 @@ public class FButton extends FDisplayObject implements IButton {
         float w = getWidth();
         float h = getHeight();
 
-        if (modernStyle && ModernTheme.enabled()) {
-            float pad = Utils.scale(2);
+        if (arenaKind != null && ArenaUI.enabled()) {
+            float pad = Utils.scale(3);
             boolean enabledLook = isEnabled() || isToggled();
-            ModernTheme.drawModernButton(g, pad, pad, w - 2 * pad, h - 2 * pad, pressed || isToggled(), enabledLook);
+            com.badlogic.gdx.graphics.Color textColor = ArenaUI.drawPillButton(g, arenaKind,
+                    pad, pad, w - 2 * pad, h - 2 * pad,
+                    pressed || isToggled(), isHovered(), enabledLook);
             if (!StringUtils.isEmpty(text)) {
-                FSkinColor textColor = enabledLook
-                        ? FSkinColor.getStandardColor(FSkinColor.getHighContrastColor(ModernTheme.accent().getColor()))
-                        : ModernTheme.text().alphaColor(0.5f);
-                g.drawText(text, font, textColor, pad + PADDING, pad, w - 2 * (pad + PADDING), h - 2 * pad, false, Align.center, true);
+                g.drawText(text, font, textColor, pad + PADDING / 2, pad, w - 2 * (pad + PADDING / 2), h - 2 * pad, false, Align.center, true);
             }
             return;
         }

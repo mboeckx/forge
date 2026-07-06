@@ -62,6 +62,7 @@ import forge.screens.match.views.VLog;
 import forge.screens.match.views.VPhaseIndicator.PhaseLabel;
 import forge.screens.match.views.VPlayerPanel;
 import forge.screens.match.views.VPlayerPanel.InfoTab;
+import forge.screens.match.arena.ArenaUI;
 import forge.screens.match.views.VPlayers;
 import forge.screens.match.views.VPrompt;
 import forge.screens.match.views.VStack;
@@ -952,6 +953,15 @@ public class MatchScreen extends FScreen {
         @Override
         public void drawBackground(Graphics g) {
             super.drawBackground(g);
+            if (ArenaUI.enabled()) {
+                //Arena mode: deep navy gradient battlefield instead of the skin's match texture
+                float w = getWidth();
+                float h = getHeight();
+                float mid = h * 0.5f;
+                g.fillGradientRect(ArenaUI.BACKDROP_TOP, ArenaUI.BACKDROP_MID, true, 0, 0, w, mid);
+                g.fillGradientRect(ArenaUI.BACKDROP_MID, ArenaUI.BACKDROP_TOP, true, 0, mid, w, h - mid);
+                return;
+            }
             if (!FModel.getPreferences().getPrefBoolean(FPref.UI_MATCH_IMAGE_VISIBLE)) {
                 if (!Forge.isMobileAdventureMode)
                     if (!hasActivePlane())
@@ -1059,6 +1069,17 @@ public class MatchScreen extends FScreen {
             float x = 0;
             float y;
             float w = getWidth();
+
+            if (ArenaUI.enabled()) {
+                //Arena mode: soft neon divider between player territories
+                for (VPlayerPanel playerPanel : playerPanelsList) {
+                    midField = playerPanel.getTop();
+                    y = midField - 0.5f;
+                    g.drawLine(Utils.scale(3), ArenaUI.alpha(ArenaUI.ACCENT, 0.10f), x, y, w, y);
+                    g.drawLine(1, ArenaUI.alpha(ArenaUI.ACCENT, 0.45f), x, y, w, y);
+                }
+                return;
+            }
 
             //field separator lines
             if (!Forge.isLandscapeMode()) {

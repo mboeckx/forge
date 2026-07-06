@@ -30,6 +30,7 @@ import forge.game.combat.CombatView;
 import forge.game.player.PlayerView;
 import forge.localinstance.properties.ForgePreferences;
 import forge.model.FModel;
+import forge.screens.match.arena.ArenaUI;
 import forge.util.Utils;
 
 import java.util.Map;
@@ -121,6 +122,17 @@ public class TargetingOverlay {
     }
     public static void drawArrow(final Graphics g, final Vector2 start, final Vector2 end, final ArcConnection connects) {
         if (start == null || end == null) { return; }
+
+        if (ArenaUI.enabled()) {
+            //Arena mode: neon curved arcs instead of straight arrows
+            Color neon = switch (connects) {
+                case Friends, FriendsStackTargeting -> ArenaUI.ACCENT;
+                case FoesAttacking -> ArenaUI.ATTACK;
+                case FoesBlocking, FoesStackTargeting -> ArenaUI.DANGER;
+            };
+            ArenaUI.drawNeonArc(g, neon, start.x, start.y, end.x, end.y);
+            return;
+        }
 
         FSkinColor color = foeDefColor;
 

@@ -448,6 +448,68 @@ public class Graphics {
         return index + 2;
     }
 
+    /**
+     * Draws a glowing "neon" quadratic bezier curve from (x1,y1) to (x2,y2) bowing through
+     * control point (cx,cy). Rendered in three passes (wide soft halo, mid glow, bright core)
+     * with rounded joints, plus glowing endpoint orbs.
+     */
+    public void drawNeonCurve(Color color, float x1, float y1, float cx, float cy, float x2, float y2, float coreThickness) {
+        batch.end(); //must pause batch while rendering shapes
+
+        float a = color.a;
+        if (alphaComposite < 1) {
+            a *= alphaComposite;
+        }
+        Gdx.gl.glEnable(GL_BLEND);
+        Gdx.gl.glEnable(GL_LINE_SMOOTH);
+
+        final int segments = 24;
+        float[] xs = new float[segments + 1];
+        float[] ys = new float[segments + 1];
+        for (int i = 0; i <= segments; i++) {
+            float t = (float) i / segments;
+            float u = 1 - t;
+            xs[i] = adjustX(u * u * x1 + 2 * u * t * cx + t * t * x2);
+            ys[i] = adjustY(u * u * y1 + 2 * u * t * cy + t * t * y2, 0);
+        }
+
+        Color core = new Color(
+                color.r + (1f - color.r) * 0.55f,
+                color.g + (1f - color.g) * 0.55f,
+                color.b + (1f - color.b) * 0.55f, 1f);
+
+        startShape(ShapeType.Filled);
+        //pass 1: outer halo, pass 2: mid glow, pass 3: hot core
+        float[] widths = { coreThickness * 3.4f, coreThickness * 1.9f, coreThickness };
+        Color[] passColors = {
+                new Color(color.r, color.g, color.b, 0.16f * a),
+                new Color(color.r, color.g, color.b, 0.38f * a),
+                new Color(core.r, core.g, core.b, 0.95f * a) };
+        for (int pass = 0; pass < 3; pass++) {
+            shapeRenderer.setColor(passColors[pass]);
+            float half = widths[pass] / 2;
+            for (int i = 0; i < segments; i++) {
+                shapeRenderer.rectLine(xs[i], ys[i], xs[i + 1], ys[i + 1], widths[pass]);
+                shapeRenderer.circle(xs[i + 1], ys[i + 1], half);
+            }
+            shapeRenderer.circle(xs[0], ys[0], half);
+        }
+
+        //endpoint orbs
+        shapeRenderer.setColor(new Color(color.r, color.g, color.b, 0.35f * a));
+        shapeRenderer.circle(xs[segments], ys[segments], coreThickness * 2.6f);
+        shapeRenderer.setColor(new Color(core.r, core.g, core.b, 0.95f * a));
+        shapeRenderer.circle(xs[segments], ys[segments], coreThickness * 1.4f);
+        shapeRenderer.setColor(new Color(color.r, color.g, color.b, 0.55f * a));
+        shapeRenderer.circle(xs[0], ys[0], coreThickness * 1.2f);
+        endShape();
+
+        Gdx.gl.glDisable(GL_LINE_SMOOTH);
+        Gdx.gl.glDisable(GL_BLEND);
+
+        batch.begin();
+    }
+
     public void drawfillBorder(float thickness, Color color, float x, float y, float w, float h, float cornerRadius) {
         drawRoundRect(thickness, color, x, y, w, h, cornerRadius);
         fillRoundRect(color, x, y, w, h, cornerRadius);

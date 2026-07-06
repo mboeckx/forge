@@ -12,7 +12,7 @@ import forge.assets.FSkinColor;
 import forge.assets.FSkinColor.Colors;
 import forge.assets.FSkinFont;
 import forge.game.phase.PhaseType;
-import forge.screens.match.ModernTheme;
+import forge.screens.match.arena.ArenaUI;
 import forge.toolbox.FContainer;
 import forge.toolbox.FDisplayObject;
 import forge.util.TextBounds;
@@ -29,22 +29,22 @@ public class VPhaseIndicator extends FContainer {
     private FSkinFont font;
 
     public VPhaseIndicator() {
-        addPhaseLabel("UP", PhaseType.UPKEEP);
-        addPhaseLabel("DR", PhaseType.DRAW);
-        addPhaseLabel("M1", PhaseType.MAIN1);
-        addPhaseLabel("BC", PhaseType.COMBAT_BEGIN);
-        addPhaseLabel("DA", PhaseType.COMBAT_DECLARE_ATTACKERS);
-        addPhaseLabel("DB", PhaseType.COMBAT_DECLARE_BLOCKERS);
-        addPhaseLabel("FS", PhaseType.COMBAT_FIRST_STRIKE_DAMAGE);
-        addPhaseLabel("CD", PhaseType.COMBAT_DAMAGE);
-        addPhaseLabel("EC", PhaseType.COMBAT_END);
-        addPhaseLabel("M2", PhaseType.MAIN2);
-        addPhaseLabel("ET", PhaseType.END_OF_TURN);
-        addPhaseLabel("CL", PhaseType.CLEANUP);
+        addPhaseLabel("UP", "Upkeep", PhaseType.UPKEEP);
+        addPhaseLabel("DR", "Draw", PhaseType.DRAW);
+        addPhaseLabel("M1", "Main 1", PhaseType.MAIN1);
+        addPhaseLabel("BC", "Begin Combat", PhaseType.COMBAT_BEGIN);
+        addPhaseLabel("DA", "Attackers", PhaseType.COMBAT_DECLARE_ATTACKERS);
+        addPhaseLabel("DB", "Blockers", PhaseType.COMBAT_DECLARE_BLOCKERS);
+        addPhaseLabel("FS", "First Strike", PhaseType.COMBAT_FIRST_STRIKE_DAMAGE);
+        addPhaseLabel("CD", "Combat Damage", PhaseType.COMBAT_DAMAGE);
+        addPhaseLabel("EC", "End Combat", PhaseType.COMBAT_END);
+        addPhaseLabel("M2", "Main 2", PhaseType.MAIN2);
+        addPhaseLabel("ET", "End Turn", PhaseType.END_OF_TURN);
+        addPhaseLabel("CL", "Cleanup", PhaseType.CLEANUP);
     }
 
-    private void addPhaseLabel(String caption, PhaseType phaseType) {
-        phaseLabels.put(phaseType, add(new PhaseLabel(caption, phaseType)));
+    private void addPhaseLabel(String caption, String fullName, PhaseType phaseType) {
+        phaseLabels.put(phaseType, add(new PhaseLabel(caption, fullName, phaseType)));
     }
 
     public PhaseLabel getLabel(PhaseType phaseType) {
@@ -87,6 +87,10 @@ public class VPhaseIndicator extends FContainer {
         return bounds.height + 2 * PADDING_Y;
     }
 
+    private boolean isHorizontal() {
+        return getWidth() > getHeight();
+    }
+
     @Override
     protected void doLayout(float width, float height) {
         if (width > height) {
@@ -112,8 +116,71 @@ public class VPhaseIndicator extends FContainer {
         }
     }
 
+    @Override
+    protected void drawBackground(Graphics g) {
+        if (!ArenaUI.enabled()) {
+            return;
+        }
+        //rail the phase dots ride on
+        float w = getWidth();
+        float h = getHeight();
+        if (isHorizontal()) {
+            float railH = Math.max(Utils.scale(2), h * 0.12f);
+            float y = (h - railH) / 2;
+            g.fillRoundRect(ArenaUI.alpha(ArenaUI.HAIRLINE, 0.35f), Utils.scale(2), y, w - Utils.scale(4), railH, railH / 2);
+        } else {
+            float railW = Math.max(Utils.scale(2), w * 0.12f);
+            float x = (w - railW) / 2;
+            g.fillRoundRect(ArenaUI.alpha(ArenaUI.HAIRLINE, 0.35f), x, Utils.scale(2), railW, h - Utils.scale(4), railW / 2);
+        }
+    }
+
+    @Override
+    protected void drawOverlay(Graphics g) {
+        if (!ArenaUI.enabled()) {
+            return;
+        }
+        //name tag of the phase being pointed at (hovered beats active), so the tracker
+        //is readable at a glance instead of relying on two-letter codes
+        PhaseLabel show = null;
+        for (PhaseLabel lbl : phaseLabels.values()) {
+            if (lbl.isHovered()) {
+                show = lbl;
+                break;
+            }
+            if (lbl.getActive()) {
+                show = lbl;
+            }
+        }
+        if (show == null) {
+            return;
+        }
+        FSkinFont nameFont = font == null ? BASE_FONT : font;
+        TextBounds bounds = nameFont.getBounds(show.fullName);
+        float padX = Utils.scale(5);
+        float tagW = bounds.width + 2 * padX;
+        float tagH = bounds.height + 2 * PADDING_Y;
+        float x, y;
+        if (isHorizontal()) {
+            //place the tag beside the phase's cell, clamped to the tracker bounds
+            x = show.getLeft() + show.getWidth() / 2 - tagW / 2;
+            x = Math.max(0, Math.min(x, getWidth() - tagW));
+            y = (getHeight() - tagH) / 2;
+        } else {
+            //vertical tracker: float the tag to the right of the dot column
+            x = getWidth() + Utils.scale(3);
+            y = show.getTop() + (show.getHeight() - tagH) / 2;
+        }
+        Color tagColor = show.getActive() ? ArenaUI.GOLD : ArenaUI.ACCENT;
+        g.fillRoundRect(ArenaUI.PANEL_RAISED, x, y, tagW, tagH, tagH / 2);
+        g.drawRoundRect(Utils.scale(1), ArenaUI.alpha(tagColor, 0.8f), x, y, tagW, tagH, tagH / 2);
+        g.drawText(show.fullName, nameFont, show.getActive() ? ArenaUI.hot(tagColor, 0.3f) : ArenaUI.TEXT,
+                x + padX, y, tagW - 2 * padX, tagH, false, Align.center, true);
+    }
+
     public class PhaseLabel extends FDisplayObject {
         private final String caption;
+        private final String fullName;
         private final PhaseType phaseType;
         private boolean stopAtPhase = false;
         private boolean active = false;
@@ -121,8 +188,9 @@ public class VPhaseIndicator extends FContainer {
         private Runnable onToggled;
         private Runnable onLongPress;
 
-        public PhaseLabel(String caption0, PhaseType phaseType0) {
+        public PhaseLabel(String caption0, String fullName0, PhaseType phaseType0) {
             caption = caption0;
+            fullName = fullName0;
             phaseType = phaseType0;
         }
 
@@ -179,23 +247,20 @@ public class VPhaseIndicator extends FContainer {
 
         @Override
         public void draw(final Graphics g) {
+            if (ArenaUI.enabled()) {
+                drawArenaDot(g);
+                return;
+            }
+
             float x = PADDING_X;
             float w = getWidth() - 2 * PADDING_X;
             float h = getHeight();
 
             //determine back color according to skip or active state of label
             if (yieldMarked) {
-                if (ModernTheme.enabled()) {
-                    float pad = Utils.scale(1.5f);
-                    float r = Math.min(Math.min(w, h - 2 * pad) * 0.4f, Utils.scale(8));
-                    g.fillRoundRect(YIELD_MARKER_COLOR, x, pad, w, h - 2 * pad, r);
-                } else {
-                    g.fillRect(YIELD_MARKER_COLOR, x, 0, w, h);
-                }
+                g.fillRect(YIELD_MARKER_COLOR, x, 0, w, h);
                 drawChevron(g, x, w, h);
                 // Skip the caption when marked — chevron replaces the phase abbreviation.
-            } else if (ModernTheme.enabled()) {
-                drawModernPip(g);
             } else {
                 FSkinColor backColor = getStateColor();
                 g.fillRect(isHovered() ? backColor.brighter() : backColor, x, 0, w, h);
@@ -203,7 +268,7 @@ public class VPhaseIndicator extends FContainer {
             }
         }
 
-        /** Four-state phase color, shared by the classic and modern draw paths. */
+        /** Four-state phase color for the classic draw path. */
         private FSkinColor getStateColor() {
             if (active && stopAtPhase) {
                 return Forge.isMobileAdventureMode ? FSkinColor.get(Colors.ADV_CLR_PHASE_ACTIVE_ENABLED) : FSkinColor.get(Colors.CLR_PHASE_ACTIVE_ENABLED);
@@ -219,34 +284,35 @@ public class VPhaseIndicator extends FContainer {
             }
         }
 
-        /** Modern look: a rounded pill per phase; the current phase glows in the accent color,
-         * phases flagged to stop at get an accent outline. Captions are kept for clarity. */
-        private void drawModernPip(final Graphics g) {
-            float pad = Utils.scale(1.5f);
-            float x = PADDING_X + pad;
-            float y = pad;
-            float w = getWidth() - 2 * (PADDING_X + pad);
-            float h = getHeight() - 2 * pad;
-            if (w <= 0 || h <= 0) {
+        /**
+         * Arena look: each phase is a dot on the rail. The current phase glows gold, phases
+         * with a stop set get a cyan ring, yield-marked phases show amber. The full phase
+         * name is drawn by the container so no cryptic codes are needed.
+         */
+        private void drawArenaDot(final Graphics g) {
+            float w = getWidth();
+            float h = getHeight();
+            float cx = w / 2;
+            float cy = h / 2;
+            float base = Math.min(w, h) * 0.24f;
+            float r = Math.max(Utils.scale(2.2f), base);
+
+            if (yieldMarked) {
+                ArenaUI.drawGlowDot(g, YIELD_MARKER_COLOR, cx, cy, r * 1.15f, 0.9f);
                 return;
             }
-            float r = Math.min(Math.min(w, h) * 0.4f, Utils.scale(8));
-
-            Color textColor;
             if (active) {
-                g.fillRoundRect(ModernTheme.accent().alphaColor(0.30f), x - pad, y - pad, w + 2 * pad, h + 2 * pad, r + pad); //glow halo
-                g.fillRoundRect(ModernTheme.accent(), x, y, w, h, r);
-                textColor = FSkinColor.getHighContrastColor(ModernTheme.accent().getColor());
+                //the phase we're in: big gold glowing dot, breathing
+                ArenaUI.drawGlowDot(g, ArenaUI.GOLD, cx, cy, r * 1.45f, 0.75f + 0.25f * ArenaUI.pulse());
+            } else if (isHovered()) {
+                ArenaUI.drawGlowDot(g, ArenaUI.ACCENT, cx, cy, r * 1.15f, 0.8f);
             } else {
-                FSkinColor body = getStateColor().alphaColor(isHovered() ? 0.75f : 0.55f);
-                g.fillRoundRect(body, x, y, w, h, r);
-                textColor = Color.BLACK;
+                g.fillCircle(ArenaUI.alpha(ArenaUI.TEXT_DIM, 0.8f), cx, cy, r * 0.8f);
             }
             if (stopAtPhase) {
-                g.drawRoundRect(Utils.scale(1.5f), ModernTheme.accent().brighter(), x, y, w, h, r);
+                //ring marks "stop here" — visible for both active and inactive phases
+                g.drawCircle(Utils.scale(1.5f), ArenaUI.hot(ArenaUI.ACCENT, 0.2f), cx, cy, r * 2f);
             }
-            FSkinFont f = active && font.canIncrease() ? font.increase() : font;
-            g.drawText(caption, f, textColor, PADDING_X, 0, getWidth() - 2 * PADDING_X, getHeight(), false, Align.center, true);
         }
 
         private void drawChevron(final Graphics g, float x, float w, float h) {

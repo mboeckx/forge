@@ -15,6 +15,7 @@ import forge.assets.FSkinFont;
 import forge.game.card.CounterEnumType;
 import forge.game.player.PlayerView;
 import forge.screens.match.MatchController;
+import forge.screens.match.arena.ArenaUI;
 import forge.toolbox.FDisplayObject;
 import forge.util.ThreadUtil;
 import forge.util.Utils;
@@ -157,6 +158,33 @@ public class VAvatar extends FDisplayObject {
                 displayPriority = false;
                 break;
             }
+        }
+        if (ArenaUI.enabled()) {
+            float r = ArenaUI.cornerRadius(h);
+            //turn indicator: gold breathing frame around the active player's portrait
+            if (player == MatchController.instance.getGameView().getPlayerTurn()) {
+                float alpha = displayPriority ? 1f : 0.8f;
+                if (alphaModifier < 1)
+                    alpha = alphaModifier;
+                ArenaUI.drawGlowBorder(g, ArenaUI.GOLD, 0, 0, w, h, r, alpha * (0.6f + 0.4f * ArenaUI.pulse()));
+            }
+            //priority indicator
+            if (displayPriority && player.getHasPriority() && alphaModifier == 1) {
+                ArenaUI.drawGlowBorder(g, ArenaUI.ACCENT, 0, 0, w, h, r, 0.7f);
+            }
+            //highlighted (e.g. valid target)
+            if (MatchController.instance.isHighlighted(player)) {
+                ArenaUI.drawGlowBorder(g, ArenaUI.DANGER, 0, 0, w, h, r, 1f);
+            }
+            //selector
+            if (Forge.hasGamepad()) {
+                if (MatchController.getView().selectedPlayerPanel() != null) {
+                    if (MatchController.getView().selectedPlayerPanel().getPlayer() == player) {
+                        g.drawRoundRect(w / 16f, Color.ORANGE, 0, 0, w, h, r);
+                    }
+                }
+            }
+            return;
         }
         //turn indicator
         if (player == MatchController.instance.getGameView().getPlayerTurn()) {

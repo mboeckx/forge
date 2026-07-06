@@ -25,7 +25,7 @@ import forge.menu.FMenuItem;
 import forge.menu.FPopupMenu;
 import forge.screens.match.MatchController;
 import forge.screens.match.MatchScreen;
-import forge.screens.match.ModernTheme;
+import forge.screens.match.arena.ArenaUI;
 import forge.toolbox.FCardPanel;
 import forge.toolbox.FContainer;
 import forge.toolbox.FDisplayObject;
@@ -515,8 +515,10 @@ public class VPlayerPanel extends FContainer {
             float h = selectedDisplayArea == null ? 0 : selectedDisplayArea.getHeight();
             float bottom = selectedDisplayArea == null ? 0 : selectedDisplayArea.getBottom();
             FSkinColor areaBack = Forge.isHorizontalTabLayout() ? getAltDisplayAreaBackColor() : getDisplayAreaBackColor();
-            if (ModernTheme.enabled()) {
-                g.fillRoundRect(areaBack, x - pad, top, w + pad, h + pad, ModernTheme.cornerRadius(h + pad));
+            if (ArenaUI.enabled()) {
+                float r = ArenaUI.cornerRadius(h + pad);
+                g.fillRoundRect(ArenaUI.alpha(ArenaUI.PANEL, 0.85f), x - pad, top, w + pad, h + pad, r);
+                g.drawRoundRect(Utils.scale(1), ArenaUI.HAIRLINE, x - pad, top, w + pad, h + pad, r);
             } else {
                 g.fillRect(areaBack, x - pad, top, w + pad, h + pad);
             }
@@ -604,10 +606,48 @@ public class VPlayerPanel extends FContainer {
             return true;
         }
 
+        /** Arena mode: life total in a glowing badge — cyan normally, pulsing red when low. */
+        private void drawArenaLife(Graphics g) {
+            float w = getWidth();
+            float h = getHeight();
+            boolean lowLife = life <= 5;
+            Color ring = lowLife ? ArenaUI.DANGER : ArenaUI.ACCENT;
+            float pad = Utils.scale(2);
+            float r = ArenaUI.cornerRadius(h - 2 * pad);
+            g.fillRoundRect(ArenaUI.PANEL_RAISED, pad, pad, w - 2 * pad, h - 2 * pad, r);
+            float intensity = lowLife ? 0.55f + 0.45f * ArenaUI.pulse() : 0.5f;
+            ArenaUI.drawGlowBorder(g, ring, pad, pad, w - 2 * pad, h - 2 * pad, r, intensity);
+
+            Color lifeColor = lowLife ? ArenaUI.hot(ArenaUI.DANGER, 0.35f) : ArenaUI.TEXT;
+            if (poisonCounters == 0 && energyCounters == 0 && manaShards == 0) {
+                g.drawText(lifeStr, Forge.altZoneTabs ? LIFE_FONT_ALT : LIFE_FONT, lifeColor, 0, 0, w, h, false, Align.center, true);
+            } else {
+                float halfHeight = h / 2;
+                float textStart = halfHeight + Utils.scale(1);
+                float textWidth = w - textStart;
+                g.drawImage(FSkinImage.QUEST_LIFE, 0, 0, halfHeight, halfHeight);
+                g.drawText(lifeStr, INFO_FONT, lifeColor, textStart, 0, textWidth, halfHeight, false, Align.center, true);
+                if (poisonCounters > 0) { //prioritize showing poison counters over energy counters
+                    g.drawImage(FSkinImage.POISON, 0, halfHeight, halfHeight, halfHeight);
+                    g.drawText(String.valueOf(poisonCounters), INFO_FONT, ArenaUI.TEXT, textStart, halfHeight, textWidth, halfHeight, false, Align.center, true);
+                } else if (energyCounters > 0) { //prioritize showing energy counters over mana shards
+                    g.drawImage(FSkinImage.ENERGY, 0, halfHeight, halfHeight, halfHeight);
+                    g.drawText(String.valueOf(energyCounters), INFO_FONT, ArenaUI.TEXT, textStart, halfHeight, textWidth, halfHeight, false, Align.center, true);
+                } else {
+                    g.drawImage(FSkinImage.MANASHARD, 0, halfHeight, halfHeight, halfHeight);
+                    g.drawText(String.valueOf(manaShards), INFO_FONT, ArenaUI.TEXT, textStart, halfHeight, textWidth, halfHeight, false, Align.center, true);
+                }
+            }
+        }
+
         @Override
         public void draw(Graphics g) {
             adjustHeight = 1;
             float divider = Gdx.app.getGraphics().getHeight() > 900 ? 1.2f : 2f;
+            if (ArenaUI.enabled() && !(Forge.altPlayerLayout && !Forge.altZoneTabs && Forge.isLandscapeMode())) {
+                drawArenaLife(g);
+                return;
+            }
             if (Forge.altPlayerLayout && !Forge.altZoneTabs && Forge.isLandscapeMode()) {
                 if (poisonCounters == 0 && energyCounters == 0 && experienceCounters == 0 && ticketCounters == 0 && radCounters == 0 && manaShards == 0) {
                     g.fillRect(Color.DARK_GRAY, 0, 0, INFO2_FONT.getBounds(lifeStr).width + 1, INFO2_FONT.getBounds(lifeStr).height + 1);

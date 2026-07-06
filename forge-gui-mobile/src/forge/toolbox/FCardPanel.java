@@ -15,7 +15,7 @@ import forge.game.combat.CombatView;
 import forge.game.zone.ZoneType;
 import forge.gui.control.PlaybackSpeed;
 import forge.screens.match.MatchController;
-import forge.screens.match.ModernTheme;
+import forge.screens.match.arena.ArenaUI;
 import forge.util.Utils;
 
 import static forge.assets.FSkin.getDefaultSkinFile;
@@ -182,13 +182,10 @@ public class FCardPanel extends FDisplayObject {
         }
     }
 
-    private static final Color ATTACKER_GLOW = new Color(1f, 0.38f, 0.15f, 1f);
-    private static final Color BLOCKER_GLOW = new Color(0.32f, 0.62f, 1f, 1f);
-
-    /** Modern theme only: draw a soft colored glow around creatures currently in combat
-     * (red-orange for attackers, blue for blockers) for Arena-style combat readability. */
+    /** Arena mode only: neon glow around creatures currently in combat — pulsing orange
+     * for attackers, cyan for blockers — for Arena-style combat readability. */
     private void drawCombatGlow(Graphics g, float x, float y, float w, float h) {
-        if (card == null || !ModernTheme.enabled()) {
+        if (card == null || !ArenaUI.enabled()) {
             return;
         }
         GameView gameView = MatchController.instance.getGameView();
@@ -199,17 +196,12 @@ public class FCardPanel extends FDisplayObject {
         if (combat == null) {
             return;
         }
-        Color glow;
-        if (combat.isAttacking(card)) {
-            glow = ATTACKER_GLOW;
-        } else if (combat.isBlocking(card)) {
-            glow = BLOCKER_GLOW;
-        } else {
-            return;
-        }
         float r = w / 12f;
-        g.drawRoundRect(Utils.scale(3f), new Color(glow.r, glow.g, glow.b, 0.35f), x, y, w, h, r);
-        g.drawRoundRect(Utils.scale(1.5f), glow, x, y, w, h, r);
+        if (combat.isAttacking(card)) {
+            ArenaUI.drawGlowBorder(g, ArenaUI.ATTACK, x, y, w, h, r, 0.6f + 0.4f * ArenaUI.pulse());
+        } else if (combat.isBlocking(card)) {
+            ArenaUI.drawGlowBorder(g, ArenaUI.ACCENT, x, y, w, h, r, 0.8f);
+        }
     }
 
     private class CardDestroyedAnimation extends ForgeAnimation {
